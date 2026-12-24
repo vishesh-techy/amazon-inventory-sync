@@ -90,6 +90,30 @@
       );
     }
 
+    /** How long each FBA unit has been stored. Amazon only gives this as a report. */
+    async stockAge() {
+      const base = '/reports/2021-06-30';
+      const { reportId } = await this.call('POST', `${base}/reports`, {}, { reportType: 'GET_FBA_INVENTORY_PLANNING_DATA', marketplaceIds: [this.marketplace] });
+      let report;
+      for (let tries = 0; tries < 10; tries += 1) {
+        report = await this.call('GET', `${base}/reports/${reportId}`);
+        if (report.processingStatus !== 'IN_PROGRESS' && report.processingStatus !== 'IN_QUEUE') break;
+        await this.sleep(400);
+      }
+      if (report.processingStatus !== 'DONE') throw new Error(`The stock age report ended as ${report.processingStatus}.`);
+      const { url } = await this.call('GET', `${base}/documents/${report.reportDocumentId}`);
+      const text = await this.attempt({ method: 'GET', path: url });
+      const [head, ...rows] = text.split('\n').map((line) => line.split('\t'));
+      return rows.map((cells) => Object.fromEntries(head.map((name, n) => [name, cells[n]])));
+    }
+
+    setPrice(sku, price) {
+      return this.call('PATCH', `/listings/2021-08-01/items/${this.seller}/${encodeURIComponent(sku)}`, { marketplaceIds: this.marketplace }, {
+        productType: 'PRODUCT',
+        patches: [{ op: 'replace', path: '/attributes/purchasable_offer', value: [{ currency: 'INR', our_price: [{ schedule: [{ value_with_tax: price }] }] }] }],
+      });
+    }
+
     setQuantity(sku, quantity) {
       return this.call('PATCH', `/listings/2021-08-01/items/${this.seller}/${encodeURIComponent(sku)}`, { marketplaceIds: this.marketplace }, {
         productType: 'PRODUCT',
@@ -112,6 +136,7 @@
       const orders = await client.orders(db.lastSync - HOUR);
       const listings = await client.listings();
       const summaries = await client.fbaInventory();
+      const stockAge = await client.stockAge();
 
       const known = new Set(db.sales.map((s) => `${s.id}|${s.sku}`));
       const products = new Map(db.products.map((p) => [p.sku, p]));
@@ -135,6 +160,17 @@
         if (!product) continue;
         set(product, 'fba', row.inventoryDetails.fulfillableQuantity);
         set(product, 'inbound', row.inventoryDetails.inboundShippedQuantity);
+      }
+
+      for (const row of stockAge) {
+        const product = products.get(row.sku);
+        if (!product) continue;
+        product.volume = Number(row['item-volume']);
+        product.ages = {};
+        for (const { key } of root.Advisor.AGE_BANDS) {
+          const units = Number(row[`units-aged-${key}-days`]);
+          if (units) product.ages[key] = units;
+        }
       }
 
       let count = 0;
