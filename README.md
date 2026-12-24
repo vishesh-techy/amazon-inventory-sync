@@ -12,6 +12,8 @@ I made it as part of my e-commerce research, to work out how a stock sync with t
 ![Shelf map with stock levels, drawn from the demo data](docs/preview.svg)
 <sub>The shelf map. Red is out of stock, yellow is low, grey-blue is a slow mover.</sub>
 
+**[Try the live demo](https://vishesh-techy.github.io/amazon-inventory-sync/)**
+
 It all runs in the browser. Nothing to install, no account needed.
 
 ## Run it
