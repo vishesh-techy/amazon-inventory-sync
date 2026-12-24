@@ -1,11 +1,11 @@
 /*
  * app.js
- * Draws the four screens and handles clicks. Every change follows the same
+ * Draws the five screens and handles clicks. Every change follows the same
  * path: call a rule in inventory.js, save(), then draw() the screen again.
  */
 {
-  const { DemoData, Inventory, MockAmazon, AmazonClient, AmazonSync } = globalThis;
-  const KEY = 'stockroom-demo-v1';
+  const { Advisor, DemoData, Inventory, MockAmazon, AmazonClient, AmazonSync } = globalThis;
+  const KEY = 'stockroom-demo-v2';
   const $ = (id) => document.getElementById(id);
   const framed = window.top !== window; // A page inside a preview frame cannot start downloads.
 
@@ -68,9 +68,10 @@
   // ---- Overview --------------------------------------------------------
 
   function overview() {
-    const products = Inventory.list(store.app).filter((p) => !p.archived);
+    const plan = Advisor.plan(store.app);
+    const { products, clear, send } = plan;
     const of = (status) => products.filter((p) => p.status === status);
-    const reorder = [...of('out'), ...of('low')].sort((a, b) => (a.daysLeft ?? 999) - (b.daysLeft ?? 999) || b.sold30 - a.sold30);
+    const reorder = plan.reorder;
     const slow = of('slow').sort((a, b) => b.value - a.value);
     const sum = (list, field) => list.reduce((total, p) => total + p[field], 0);
 
@@ -96,6 +97,11 @@
     return `
       <h1>${reorder.length ? `${plural(reorder.length, 'product needs', 'products need')} reordering` : 'Every product has enough stock'}</h1>
       <p class="soft">Last sync ${time(store.app.lastSync)}. Select any shelf to open that product.</p>
+      <div class="next">
+        <a href="#advice"><b>Reorder ${reorder.length}</b><span>${reorder.length ? `Start with ${esc(reorder[0].p.title)}. ${rupees(plan.lost)} of sales could be missed.` : 'Every product has enough stock.'}</span></a>
+        <a href="#advice"><b>Clear ${clear.length}</b><span>${clear.length ? `Start with ${esc(clear[0].p.title)}. Ageing fees are ${rupees(plan.fees)} this month.` : 'No old or slow stock.'}</span></a>
+        <a href="#advice"><b>Send ${send.length} to FBA</b><span>${send.length ? `${esc(send[0].p.title)}: ${send[0].qty} units are on your own shelf.` : 'FBA stock is topped up.'}</span></a>
+      </div>
       <dl class="facts">
         <div><dt>Stock value at cost</dt><dd>${rupees(sum(products, 'value'))}</dd></div>
         <div><dt>Units in own warehouse</dt><dd>${number(sum(products, 'warehouse'))}</dd></div>
@@ -105,15 +111,6 @@
       <section aria-label="Shelf map">
         <div class="legend">${['out', 'low', 'slow', 'ok'].map((s) => badge(s, `: ${of(s).length}`)).join('')}</div>
         <div class="racks">${rackHtml}</div>
-      </section>
-      <section>
-        <h2>Reorder list</h2>
-        <p class="soft small">The suggested order covers the supplier's delivery time plus 30 days of sales.</p>
-        ${reorder.length ? `<div class="scroll"><table><thead><tr><th class="name">Product</th><th>Status</th><th class="n">In stock</th><th class="n">Days left</th><th class="n">Order</th><th></th></tr></thead><tbody>
-          ${reorder.map((p) => `<tr><td class="name">${productLink(p)}<small>${esc(p.supplier || 'No supplier')}, ${p.lead}-day delivery</small></td><td>${badge(p.status)}</td>
-            <td class="n">${number(p.total)}</td><td class="n">${p.daysLeft ?? 'No sales'}</td><td class="n"><b>${number(p.suggest)}</b></td>
-            <td class="n"><button data-do="receive" data-sku="${esc(p.sku)}" data-qty="${p.suggest}">Receive</button></td></tr>`).join('')}
-          </tbody></table></div>` : '<p class="empty">Nothing to reorder. Simulate some orders to see stock run down.</p>'}
       </section>
       <section class="two">
         <div>
@@ -132,6 +129,63 @@
         </div>
       </section>`;
   }
+
+  // ---- Advice ----------------------------------------------------------
+
+  const TREND = { up: ['▲', 'speeding up'], down: ['▼', 'slowing down'], steady: ['', ''] };
+  const speed = (p) => `${(p.perDay).toFixed(1)}${p.trend === 'steady' ? '' : ` <span title="Sales are ${TREND[p.trend][1]}" aria-label="${TREND[p.trend][1]}">${TREND[p.trend][0]}</span>`}`;
+
+  function advice() {
+    const plan = Advisor.plan(store.app);
+    const { reorder, send, clear, settings } = plan;
+    const most = Math.max(...plan.ages.map((a) => a.units), 1);
+    const setting = (name, label) => `<label>${label}<input id="s-${name}" data-setting="${name}" type="number" min="0" step="1" value="${settings[name]}"></label>`;
+    const cell = (p, reason) => `<td class="name wide">${productLink(p)}<small>${esc(reason)}</small></td>`;
+    return `
+      <h1>${[reorder.length && `reorder ${reorder.length}`, clear.length && `clear ${clear.length}`, send.length && `send ${send.length} to FBA`].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase()) || 'Nothing to do right now'}</h1>
+      <p class="soft">Worked out from sales speed, delivery time, stock age and margin. Demo data, so the numbers are made up.</p>
+      <dl class="facts">
+        <div><dt>Sales you could miss before stock arrives</dt><dd>${rupees(plan.lost)}</dd></div>
+        <div><dt>FBA ageing fee this month</dt><dd>${rupees(plan.fees)}</dd></div>
+        <div><dt>Money tied up in stock to clear</dt><dd>${rupees(plan.stuck)}</dd></div>
+      </dl>
+      <section>
+        <h2>Reorder</h2>
+        <p class="soft small">Biggest possible loss first. An arrow means sales really are speeding up or slowing down, not just a random good or bad week.</p>
+        ${reorder.length ? `<div class="scroll"><table><thead><tr><th class="name">Product</th><th class="n">In stock</th><th class="n">Sold a day</th><th class="n">Days left</th><th class="n">Could miss</th><th class="n">Order</th><th></th></tr></thead><tbody>
+          ${reorder.map(({ p, qty, lost, reason }) => `<tr>${cell(p, reason)}<td class="n">${number(p.total)}</td><td class="n">${speed(p)}</td><td class="n">${p.daysLeft ?? 'No sales'}</td><td class="n">${rupees(lost)}</td><td class="n"><b>${number(qty)}</b></td>
+            <td class="n"><button data-do="receive" data-sku="${esc(p.sku)}" data-qty="${qty}">Receive</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">Nothing to reorder. Simulate some orders to see stock run down.</p>'}
+      </section>
+      <section>
+        <h2>Discount or take out of FBA</h2>
+        <p class="soft small">Never below cost plus Amazon's fees. The last column shows how fast it must sell to clear the old stock in 60 days. A discount may not get it there.</p>
+        ${clear.length ? `<div class="scroll"><table><thead><tr><th class="name">Product</th><th class="n">Fee a month</th><th class="n">Suggested price</th><th class="n">Sold a day, now and needed</th><th></th></tr></thead><tbody>
+          ${clear.map((a) => { const { p } = a; const cut = salePrice(p, a.percent); return `<tr>${cell(p, a.reason)}<td class="n">${a.fee ? rupees(a.fee) : 'None'}</td>
+            <td class="n">${p.fullPrice ? `${rupees(p.price)}<br><span class="soft small">on sale, was ${rupees(p.fullPrice)}</span>` : a.percent ? `${rupees(cut)}<br><span class="soft small">${a.percent}% off ${rupees(p.price)}</span>` : 'No room to cut'}</td>
+            <td class="n">${p.perDay.toFixed(1)} / ${a.needPerDay.toFixed(1)}</td>
+            <td class="n">${a.type === 'remove' ? `<button data-do="remove" data-sku="${esc(p.sku)}" data-qty="${a.qty}">Remove ${number(a.qty)}</button>` : p.fullPrice ? `<button data-do="price" data-sku="${esc(p.sku)}" data-price="${p.fullPrice}">End sale</button>` : a.percent ? `<button data-do="price" data-sku="${esc(p.sku)}" data-price="${cut}">Set price</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="empty">No old or slow stock to clear.</p>'}
+      </section>
+      <section class="two">
+        <div>
+          <h2>How old your FBA stock is</h2>
+          <p class="soft small">Amazon's ageing fee starts at 181 days and jumps at 271.</p>
+          <div class="ages">${plan.ages.map((a) => `<div><span>${a.label}</span><span class="track"><i style="width:${(a.units / most) * 100}%"></i></span><b>${number(a.units)}</b></div>`).join('')}</div>
+        </div>
+        <div>
+          <h2>Send to FBA</h2>
+          <p class="soft small">Less than 28 days of sales left at Amazon, with units on your own shelf.</p>
+          ${send.length ? `<table><tbody>${send.map(({ p, qty, reason }) => `<tr>${cell(p, reason)}<td class="n"><button data-do="send" data-sku="${esc(p.sku)}" data-qty="${qty}">Send ${number(qty)}</button></td></tr>`).join('')}</tbody></table>` : '<p class="empty">FBA stock is topped up.</p>'}
+        </div>
+      </section>
+      <section>
+        <h2>Your rules</h2>
+        <p class="soft small">Ageing fees use Amazon's 2026 rates for the US store, turned into rupees with an example exchange rate. Amazon India has its own fees, so treat them as an illustration.</p>
+        <div class="row">${setting('cover', 'Days of stock to order')}${setting('safety', 'Safety days')}${setting('fees', 'Amazon fees, % of price')}${setting('dollar', 'Rupees per dollar')}</div>
+        <p class="error" id="s-error" role="alert"></p>
+      </section>`;
+  }
+
+  const salePrice = (p, percent) => Math.ceil(p.price * (1 - percent / 100));
 
   // ---- Products --------------------------------------------------------
 
@@ -257,8 +311,16 @@
       ${input('lead', 'Delivery days', whole)}${input('cost', 'Cost (₹)', 'type="number" min="0" step="0.01"')}${input('price', 'Price (₹)', 'type="number" min="0" step="0.01"')}${input('reorder', 'Reorder level', whole)}</div>`;
   }
 
+  const ADVICE = {
+    reorder: (a) => `Order ${a.qty}.`,
+    send: (a) => `Send ${a.qty} to FBA.`,
+    discount: (a) => (a.percent ? `Try ${a.percent}% off.` : 'No room to discount at this cost.'),
+    remove: (a) => `Take ${a.qty} out of FBA.`,
+  };
+
   function productDialog(sku) {
-    const p = Inventory.list(store.app).find((x) => x.sku === sku);
+    const p = Advisor.advise(Inventory.list(store.app).find((x) => x.sku === sku), Inventory.settings(store.app));
+    const tips = p.archived ? [] : p.actions;
     const history = store.app.moves.filter((m) => m.sku === sku).sort((a, b) => b.t - a.t || b.id - a.id).slice(0, 10);
     openDialog(`${heading(p.title)}
       <p>${badge(p.status)}</p>
@@ -266,6 +328,7 @@
       <dl class="facts"><div><dt>Warehouse</dt><dd>${number(p.warehouse)}</dd></div>
         ${p.channel === 'FBA' ? `<div><dt>At FBA</dt><dd>${number(p.fba)}</dd></div><div><dt>On its way to FBA</dt><dd>${number(p.inbound)}</dd></div>` : `<div><dt>Shown on Amazon</dt><dd>${p.amazonQty === null ? 'None' : number(p.amazonQty)}</dd></div>`}
         <div><dt>Sold, 30 days</dt><dd>${number(p.sold30)}</dd></div><div><dt>Days left</dt><dd>${p.daysLeft ?? 'No sales'}</dd></div></dl>
+      ${tips.length ? `<h2 style="margin-top:24px">Advice</h2><ul>${tips.map((a) => `<li>${esc(ADVICE[a.type](a))} <span class="soft">${esc(a.reason)}</span></li>`).join('')}</ul>` : ''}
       <form data-form="move" data-sku="${esc(sku)}" style="margin-top:24px"><h2>Change stock</h2>
         <div class="row"><label class="grow">What happened<select name="type">${options(moveTypes(p))}</select></label><label style="width:110px">Quantity<input name="qty" type="number" step="1" required></label><button class="main">Record move</button></div>
         <p class="error" role="alert" style="margin-top:8px"></p></form>
@@ -289,7 +352,7 @@
 
   function lockButtons() {
     $('sync').textContent = busy ? 'Syncing…' : 'Sync now';
-    document.querySelectorAll('#sync, #simulate, [data-do=push], [data-do=push-all], [data-do=reset]').forEach((b) => { b.disabled = busy; });
+    document.querySelectorAll('#sync, #simulate, [data-do=push], [data-do=push-all], [data-do=reset], [data-do=price]').forEach((b) => { b.disabled = busy; });
   }
 
   function doMove(values) {
@@ -298,7 +361,9 @@
     if (values.type === 'fba') {
       try {
         amazon.receiveFba(move.sku, -move.qty);
-        Inventory.find(store.app, move.sku).fba -= move.qty;
+        const p = Inventory.find(store.app, move.sku);
+        p.fba -= move.qty;
+        p.ages = { ...p.ages, '0-90': (p.ages?.['0-90'] || 0) - move.qty };
       } catch (error) {
         store.app.moves.pop();
         Inventory.find(store.app, move.sku).warehouse -= move.qty;
@@ -343,6 +408,32 @@
     import: () => openDialog(`${heading('Import CSV')}<p class="soft">Rows with a SKU you already have update that product. New SKUs are added. A changed warehouse number is saved as a count correction.</p>
       <form data-form="import"><label>Choose a file<input id="csv-file" type="file" accept=".csv,text/csv"></label>
       <label style="margin-top:12px">Or paste CSV<textarea id="csv-in" name="csv" rows="7" required placeholder="sku,title,cost,price,reorder,warehouse"></textarea></label><p class="error" role="alert" style="margin:10px 0"></p><button class="main">Import</button></form>`),
+    send: ({ sku, qty }) => doMove({ sku, type: 'fba', qty: Number(qty), note: 'Top up FBA' }),
+    price: ({ sku, price }) => withAmazon(async () => {
+      const p = Inventory.find(store.app, sku);
+      const next = Number(price);
+      await client.setPrice(sku, next);
+      if (p.fullPrice) delete p.fullPrice; else p.fullPrice = p.price;
+      p.price = next;
+      return `${p.title} is now ${rupees(next)} on the mock Amazon.`;
+    }),
+    remove: ({ sku, qty }) => {
+      const p = Inventory.find(store.app, sku);
+      openDialog(`${heading('Take units out of FBA?')}<p>${esc(p.title)}: the ${Number(qty)} oldest units come back to your warehouse. On real Amazon a removal takes time and has its own fee, which this demo leaves out.</p><button class="main" data-do="remove-now" data-sku="${esc(sku)}" data-qty="${Number(qty)}">Remove ${Number(qty)} units</button>`);
+    },
+    'remove-now': ({ sku, qty }) => {
+      const units = Number(qty);
+      const p = Inventory.find(store.app, sku);
+      try { amazon.removeFba(sku, units); } catch (error) { toast(`${error.message} Sync and try again.`); return; }
+      p.fba -= units;
+      let left = units;
+      for (const { key } of [...Advisor.AGE_BANDS].reverse()) {
+        const taken = Math.min(left, p.ages?.[key] || 0);
+        if (taken) { p.ages[key] -= taken; left -= taken; }
+      }
+      Inventory.addMove(store.app, { sku, type: 'removal', qty: units, note: 'Old stock taken out of FBA' });
+      save(); $('dialog').close(); draw(); toast(`${units} units are back in your warehouse.`);
+    },
     push: ({ sku }) => push([sku]),
     'push-all': () => push(),
     reset: () => openDialog(`${heading('Reset demo data?')}<p>Your changes to products, stock and orders will be replaced by the original demo data.</p><button class="main" data-do="reset-now">Reset demo data</button>`),
@@ -389,6 +480,14 @@
   });
 
   document.addEventListener('change', async (event) => {
+    const rule = event.target.dataset.setting;
+    if (rule) {
+      const value = Number(event.target.value);
+      const top = { cover: 365, safety: 90, fees: 90, dollar: 1000 }[rule];
+      if (event.target.value === '' || !(value >= 0 && value <= top)) { $('s-error').textContent = `Enter a number from 0 to ${top}.`; return; }
+      store.app.settings = { ...store.app.settings, [rule]: value };
+      save(); draw();
+    }
     if (event.target.id === 'outage') amazon.outage = event.target.checked;
     if (event.target.id === 'csv-file' && event.target.files[0]) $('csv-in').value = await event.target.files[0].text();
   });
@@ -417,7 +516,7 @@
 
   // ---- Screens ---------------------------------------------------------
 
-  const views = { overview, products, moves, amazon: amazonView };
+  const views = { overview, advice, products, moves, amazon: amazonView };
   function draw() {
     const name = views[location.hash.slice(1)] ? location.hash.slice(1) : 'overview';
     $('main').innerHTML = views[name]();
