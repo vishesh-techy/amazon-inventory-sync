@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stockroom inventory demo</title>
+<meta name="claude:search" content="An inventory management system with demo data. It shows a map of warehouse shelves coloured by stock level, a product list, stock movements and a sync with a mock Amazon seller API. People can simulate orders, receive deliveries, edit products and watch the API calls. Blue header with orange shelf lines.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand"><b>Stockroom</b><span>Demo data, mock Amazon API</span></div>
+    <div class="actions">
+      <button id="simulate" class="on-blue">Simulate 5 orders</button>
+      <button id="sync" class="on-blue strong">Sync now</button>
+    </div>
+    <nav aria-label="Main">
+      <a href="#overview">Overview</a><a href="#products">Products</a><a href="#moves">Stock moves</a><a href="#amazon">Amazon sync</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap" id="main" tabindex="-1"></main>
+
+<dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="tip" aria-hidden="true"></div>
+
+<!-- Order matters: each file uses the ones above it. -->
+<script src="js/demo-data.js"></script>
+<script src="js/inventory.js"></script>
+<script src="js/mock-amazon.js"></script>
+<script src="js/amazon-client.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
