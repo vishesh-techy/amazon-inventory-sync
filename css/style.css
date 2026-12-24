@@ -114,6 +114,19 @@ tr > :last-child { padding-right: 0; }
 .rack h3 span { font-weight: 400; }
 .empty { padding: 28px 0; color: var(--soft); }
 
+/* Advice */
+.next { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 28px; margin-top: 18px; }
+.next a { display: block; padding: 14px 0; border-top: 4px solid var(--beam); color: var(--ink); text-decoration: none; }
+.next b { display: block; font-size: 22px; line-height: 1.25; }
+.next a:hover b { text-decoration: underline; text-underline-offset: 4px; }
+.next span { font-size: 15px; color: var(--soft); }
+.wide { max-width: 420px; }
+.name a, main a { color: var(--link); }
+.ages { display: grid; gap: 8px; margin-top: 14px; font-size: 14px; }
+.ages > div { display: grid; grid-template-columns: 130px 1fr 44px; gap: 10px; align-items: center; }
+.ages b { text-align: end; font-variant-numeric: tabular-nums; }
+.track i { display: block; height: 16px; background: var(--bar); border-radius: 0 4px 4px 0; }
+
 /* API calls */
 details { border-bottom: 1px solid var(--line); }
 summary { padding: 10px 0; cursor: pointer; overflow-wrap: anywhere; }
@@ -139,7 +152,7 @@ dialog::backdrop { background: #0009; }
   .brand { flex-basis: 100%; margin-bottom: 10px; }
   .actions, .actions button { flex: 1; }
   .shelf { grid-template-columns: repeat(5, 1fr); }
-  .fields { grid-template-columns: 1fr; }
+  .fields, .next { grid-template-columns: 1fr; }
   table { font-size: 14px; }
   .name { min-width: 150px; }
   .scroll .name { position: sticky; inset-inline-start: 0; background: var(--bg); }
