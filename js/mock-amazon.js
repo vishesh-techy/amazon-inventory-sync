@@ -12,6 +12,9 @@
  *   GET   /listings/2021-08-01/items/{sellerId}
  *   PATCH /listings/2021-08-01/items/{sellerId}/{sku}
  *   GET   /orders/2026-01-01/orders
+ *   POST  /reports/2021-06-30/reports            ask for the FBA stock age report
+ *   GET   /reports/2021-06-30/reports/{id}       is it ready yet?
+ *   GET   /reports/2021-06-30/documents/{id}     where to download it
  */
 (function (root) {
   'use strict';
@@ -25,6 +28,7 @@
     listings: { burst: 5, perSecond: 5 },
     patch: { burst: 5, perSecond: 5 },
     orders: { burst: 3, perSecond: 1 },
+    reports: { burst: 10, perSecond: 2 },
   };
 
   class MockAmazon {
@@ -36,12 +40,16 @@
       this.outage = false;
       this.tokens = {};
       this.buckets = {};
+      this.polls = {};
     }
 
     /** One request in, one response out: { status, body }. */
     handle({ method, path, query = {}, headers = {}, body }) {
       if (this.outage) return this.fail(503, 'ServiceUnavailable', 'The service is temporarily unavailable.');
       if (method === 'POST' && path === '/auth/o2/token') return this.token(body);
+
+      // The real download link is a signed address on another host, with no token.
+      if (method === 'GET' && path.startsWith('/demo-download/')) return { status: 200, body: this.planningReport() };
 
       const expires = this.tokens[headers['x-amz-access-token']];
       if (!expires || expires < this.clock()) {
@@ -52,6 +60,7 @@
       if (method === 'GET' && path === `/listings/2021-08-01/items/${SELLER}`) return this.limited('listings', () => this.listings(query));
       if (method === 'PATCH' && oneListing) return this.limited('patch', () => this.patch(decodeURIComponent(oneListing[2]), body));
       if (method === 'GET' && path === '/orders/2026-01-01/orders') return this.limited('orders', () => this.orders(query));
+      if (path.startsWith('/reports/2021-06-30/')) return this.limited('reports', () => this.reports(method, path, body));
       return this.fail(404, 'NotFound', `No operation at ${method} ${path}.`);
     }
 
@@ -125,6 +134,13 @@
     patch(sku, body) {
       const listing = this.data.listings.find((l) => l.sku === sku);
       if (!listing) return this.fail(404, 'NotFound', `SKU ${sku} was not found.`);
+      const offer = body?.patches?.find((p) => p.path === '/attributes/purchasable_offer');
+      if (offer) {
+        const price = offer.value?.[0]?.our_price?.[0]?.schedule?.[0]?.value_with_tax;
+        if (!(price > 0)) return this.fail(400, 'InvalidInput', 'Send a price above 0.');
+        listing.price = price;
+        return { status: 200, body: { sku, status: 'ACCEPTED', submissionId: `demo-${this.clock()}`, issues: [] } };
+      }
       const change = body?.patches?.find((p) => p.path === '/attributes/fulfillment_availability');
       const quantity = change?.value?.[0]?.quantity;
       if (listing.channel !== 'FBM' || !Number.isInteger(quantity) || quantity < 0) {
@@ -142,6 +158,35 @@
       return { status: 200, body: { orders: part, pagination: next ? { nextToken: next } : {} } };
     }
 
+    /** Reports are slow on purpose: ask, check again until DONE, then download. */
+    reports(method, path, body) {
+      const [kind, id] = path.replace('/reports/2021-06-30/', '').split('/');
+      if (method === 'POST' && kind === 'reports') {
+        if (body?.reportType !== 'GET_FBA_INVENTORY_PLANNING_DATA') return this.fail(400, 'InvalidInput', 'This demo has one report type.');
+        const reportId = `demo-${this.clock()}`;
+        this.polls[reportId] = 0;
+        return { status: 202, body: { reportId } };
+      }
+      if (kind === 'reports' && id in this.polls) {
+        this.polls[id] += 1;
+        return this.polls[id] < 2
+          ? { status: 200, body: { reportId: id, processingStatus: 'IN_PROGRESS' } }
+          : { status: 200, body: { reportId: id, processingStatus: 'DONE', reportDocumentId: `doc-${id}` } };
+      }
+      if (kind === 'documents' && id) return { status: 200, body: { reportDocumentId: id, url: `/demo-download/${id}` } };
+      return this.fail(404, 'NotFound', 'No such report.');
+    }
+
+    /** Tab-separated text, like the real report, with far fewer columns. */
+    planningReport() {
+      const bands = root.Advisor.AGE_BANDS.map((b) => b.key);
+      const rows = this.data.listings.filter((l) => l.channel === 'FBA').map((l) => {
+        const ages = root.DemoData.ageBands(l.batches, this.clock());
+        return [l.sku, l.qty, l.volume, ...bands.map((b) => ages[b] || 0)].join('\t');
+      });
+      return [['sku', 'available', 'item-volume', ...bands.map((b) => `units-aged-${b}-days`)].join('\t'), ...rows].join('\n');
+    }
+
     // ---- Demo helpers. The real API has nothing like these. -------------
 
     /** Pretend customers buy things. Stock drops at "Amazon" straight away. */
@@ -153,6 +198,7 @@
         const listing = available[Math.floor(this.random() * available.length)];
         const quantity = Math.min(listing.qty, 1 + Math.floor(this.random() * 3));
         listing.qty -= quantity;
+        this.takeOldest(listing, quantity);
         const order = {
           orderId: root.DemoData.orderId(this.random),
           createdTime: new Date(this.clock()).toISOString(),
@@ -175,6 +221,25 @@
       const listing = this.data.listings.find((l) => l.sku === sku && l.channel === 'FBA');
       if (!listing) throw new Error(`${sku} is not an FBA listing on Amazon.`);
       listing.qty += quantity;
+      listing.batches.push({ t: this.clock(), qty: quantity });
+    }
+
+    /** Units taken out of FBA, oldest first. The real API uses a removal order. */
+    removeFba(sku, quantity) {
+      const listing = this.data.listings.find((l) => l.sku === sku && l.channel === 'FBA');
+      if (!listing || quantity > listing.qty) throw new Error('FBA does not hold that many units.');
+      listing.qty -= quantity;
+      this.takeOldest(listing, quantity);
+    }
+
+    takeOldest(listing, quantity) {
+      while (quantity > 0 && listing.batches.length) {
+        const oldest = listing.batches[0];
+        const taken = Math.min(oldest.qty, quantity);
+        oldest.qty -= taken;
+        quantity -= taken;
+        if (!oldest.qty) listing.batches.shift();
+      }
     }
   }
 

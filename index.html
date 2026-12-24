@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Stockroom inventory demo</title>
-<meta name="claude:search" content="An inventory management system with demo data. It shows a map of warehouse shelves coloured by stock level, a product list, stock movements and a sync with a mock Amazon seller API. People can simulate orders, receive deliveries, edit products and watch the API calls. Blue header with orange shelf lines.">
+<meta name="claude:search" content="An inventory management system with demo data. It shows a map of warehouse shelves coloured by stock level, advice on what to reorder, discount or send to FBA based on sales speed and stock age, a product list, stock movements and a sync with a mock Amazon seller API. People can simulate orders, receive deliveries, edit products and watch the API calls. Blue header with orange shelf lines.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -16,7 +16,7 @@
       <button id="sync" class="on-blue strong">Sync now</button>
     </div>
     <nav aria-label="Main">
-      <a href="#overview">Overview</a><a href="#products">Products</a><a href="#moves">Stock moves</a><a href="#amazon">Amazon sync</a>
+      <a href="#overview">Overview</a><a href="#advice">Advice</a><a href="#products">Products</a><a href="#moves">Stock moves</a><a href="#amazon">Amazon sync</a>
     </nav>
   </div>
 </header>
@@ -27,7 +27,8 @@
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="tip" aria-hidden="true"></div>
 
-<!-- Order matters: each file uses the ones above it. -->
+<!-- app.js comes last, because it uses all the others. -->
+<script src="js/advisor.js"></script>
 <script src="js/demo-data.js"></script>
 <script src="js/inventory.js"></script>
 <script src="js/mock-amazon.js"></script>

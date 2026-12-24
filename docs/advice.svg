@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 640" font-family="system-ui, Segoe UI, Arial, sans-serif" fill="#191919">
+<rect width="1000" height="640" fill="#fff"/>
+<rect width="1000" height="64" fill="#1747a6"/><rect y="64" width="1000" height="6" fill="#ee6a1f"/>
+<text x="24" y="41" font-size="24" fill="#fff" font-weight="700">Stockroom</text>
+<text x="160" y="41" font-size="14" fill="#fff">Demo data, mock Amazon API</text>
+<text x="24" y="118" font-size="32" font-weight="700">Reorder 12, clear 6, send 1 to FBA</text>
+<text x="24" y="162" font-size="24" font-weight="700">₹19,702</text>
+<text x="24" y="182" font-size="13" fill="#5c5f66">Sales you could miss</text>
+<text x="254" y="162" font-size="24" font-weight="700">₹13,372</text>
+<text x="254" y="182" font-size="13" fill="#5c5f66">FBA ageing fee this month</text>
+<text x="484" y="162" font-size="24" font-weight="700">₹1,21,060</text>
+<text x="484" y="182" font-size="13" fill="#5c5f66">Tied up in stock to clear</text>
+<text x="24" y="222" font-size="18" font-weight="700">Reorder</text>
+<rect x="24" y="232" width="952" height="2" fill="#191919"/>
+<text x="24" y="254" font-size="15" fill="#1747a6">Packing cubes, set of 6</text>
+<text x="24" y="271" font-size="12" fill="#5c5f66">Out of stock, delivery takes 10 days.</text>
+<text x="976" y="262" font-size="15" font-weight="700" text-anchor="end">Order 37</text>
+<rect x="24" y="279" width="952" height="1" fill="#dcdee3"/>
+<text x="24" y="300" font-size="15" fill="#1747a6">Vegetable chopper 500 ml</text>
+<text x="24" y="317" font-size="12" fill="#5c5f66">Out of stock, delivery takes 10 days.</text>
+<text x="976" y="308" font-size="15" font-weight="700" text-anchor="end">Order 70</text>
+<rect x="24" y="325" width="952" height="1" fill="#dcdee3"/>
+<text x="24" y="346" font-size="15" fill="#1747a6">USB-C cable 2 m, braided</text>
+<text x="24" y="363" font-size="12" fill="#5c5f66">Out of stock, delivery takes 10 days.</text>
+<text x="976" y="354" font-size="15" font-weight="700" text-anchor="end">Order 105</text>
+<rect x="24" y="371" width="952" height="1" fill="#dcdee3"/>
+<text x="24" y="392" font-size="15" fill="#1747a6">Wireless mouse, silent click</text>
+<text x="24" y="409" font-size="12" fill="#5c5f66">Runs out about 8 days before a delivery could arrive.</text>
+<text x="976" y="400" font-size="15" font-weight="700" text-anchor="end">Order 49</text>
+<rect x="24" y="417" width="952" height="1" fill="#dcdee3"/>
+<text x="24" y="446" font-size="18" font-weight="700">Discount or take out of FBA</text>
+<rect x="24" y="456" width="952" height="2" fill="#191919"/>
+<text x="24" y="478" font-size="15" fill="#1747a6">Hand coffee grinder</text>
+<text x="24" y="495" font-size="12" fill="#5c5f66">35 units are past 180 days at FBA. 16 more will pass 180 days within 90 days. Nothing sold in 30 days. It will not sell thro…</text>
+<text x="976" y="486" font-size="15" font-weight="700" text-anchor="end">Remove 35</text>
+<rect x="24" y="503" width="952" height="1" fill="#dcdee3"/>
+<text x="24" y="524" font-size="15" fill="#1747a6">Bird feeder, hanging</text>
+<text x="24" y="541" font-size="12" fill="#5c5f66">48 units are past 180 days at FBA. Nothing sold in 30 days. It will not sell through within a year, so take the oldest units…</text>
+<text x="976" y="532" font-size="15" font-weight="700" text-anchor="end">Remove 38</text>
+<rect x="24" y="549" width="952" height="1" fill="#dcdee3"/>
+<text x="24" y="570" font-size="15" fill="#1747a6">Pet grooming glove</text>
+<text x="24" y="587" font-size="12" fill="#5c5f66">36 units are past 180 days at FBA. 193 days of stock at this pace.</text>
+<text x="976" y="578" font-size="15" font-weight="700" text-anchor="end">20% off</text>
+<rect x="24" y="595" width="952" height="1" fill="#dcdee3"/>
+</svg>
