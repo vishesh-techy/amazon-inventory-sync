@@ -54,6 +54,16 @@
   const OUT = new Set([9, 21, 33]);
   const LOW = new Set([0, 5, 14, 23, 31, 40, 43]);
   const SLOW = new Set([6, 17, 38, 48]);
+  const RISING = new Set([2, 15, 28]); // Sales doubled in the last 30 days.
+  const FALLING = new Set([1, 25]); // Sales dropped by 70%.
+  // How old the FBA stock is: [days at FBA, share of the units].
+  const AGED = {
+    6: [[410, 0.3], [290, 0.4], [150, 0.3]],
+    12: [[215, 0.3], [130, 0.4], [40, 0.3]],
+    27: [[190, 0.4], [120, 0.4], [30, 0.2]],
+    45: [[255, 0.3], [160, 0.4], [70, 0.3]],
+    48: [[480, 0.4], [330, 0.4], [200, 0.2]],
+  };
 
   /** Small seeded random generator (mulberry32). Returns numbers from 0 to 1. */
   function seeded(seed) {
@@ -72,6 +82,16 @@
     let p = random();
     while (p > limit) { count += 1; p *= random(); }
     return count;
+  }
+
+  /** Units in each of Amazon's age bands, oldest stock included. */
+  function ageBands(batches, now) {
+    const ages = {};
+    for (const { t, qty } of batches) {
+      const key = root.Advisor.bandFor(Math.floor((now - t) / DAY));
+      ages[key] = (ages[key] || 0) + qty;
+    }
+    return ages;
   }
 
   function orderId(random) {
@@ -108,11 +128,14 @@
         if (slow) target = 45 + Math.floor(random() * 50);
         if (LOW.has(i)) target = Math.max(1, Math.round(reorder * (0.2 + random() * 0.6)));
         if (OUT.has(i)) target = 0;
+        if (RISING.has(i)) target = Math.round(rate * 30); // Fine at the old pace, short at the new one.
+        if (AGED[i] && !slow) target = Math.round(rate * 150);
 
         // Sales, day by day, split into three 30-day blocks.
         const sold = [0, 0, 0];
         for (let day = 90; day >= 1; day -= 1) {
-          const units = poisson(rate, random);
+          const change = day > 30 ? 1 : RISING.has(i) ? 2 : FALLING.has(i) ? 0.3 : 1;
+          const units = poisson(rate * change, random);
           if (!units) continue;
           const t = Math.min(now - day * DAY + Math.floor(random() * 20 * HOUR), lastSync - 60000);
           const id = orderId(random);
@@ -147,7 +170,18 @@
           qty: channel === 'FBA' ? target : Math.max(0, target + drift),
           inbound: channel === 'FBA' && LOW.has(i) ? 10 : 0,
           price: Number(price),
+          volume: Math.round((0.03 + cost / 1200) * 100) / 100, // Cubic feet, made up.
+          batches: [],
         };
+        if (channel === 'FBA' && target) {
+          let left = target;
+          const parts = AGED[i] || [[45, 0.5], [15, 0.5]];
+          parts.forEach(([days, share], n) => {
+            const qty = n === parts.length - 1 ? left : Math.min(left, Math.round(target * share));
+            left -= qty;
+            if (qty) listing.batches.push({ t: now - days * DAY, qty });
+          });
+        }
         listings.push(listing);
         products.push({
           sku, asin: listing.asin, title, category, supplier, channel,
@@ -156,8 +190,10 @@
           warehouse,
           fba: channel === 'FBA' ? target : 0,
           inbound: listing.inbound,
+          volume: listing.volume,
+          ages: ageBands(listing.batches, now),
           amazonQty: channel === 'FBM' ? listing.qty : null,
-          listed: true, archived: false, created: now - 91 * DAY,
+          listed: true, archived: false, created: now - 500 * DAY,
         });
         i += 1;
       }
@@ -181,5 +217,5 @@
     };
   }
 
-  root.DemoData = { create, seeded, orderId };
+  root.DemoData = { ageBands, create, seeded, orderId };
 })(globalThis);
