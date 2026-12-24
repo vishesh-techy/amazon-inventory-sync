@@ -18,11 +18,16 @@
     damage: { label: 'Damaged or lost', sign: -1, manual: true },
     correction: { label: 'Count correction', sign: 0, manual: true },
     fba: { label: 'Sent to FBA', sign: -1, manual: true },
+    removal: { label: 'Back from FBA', sign: 1, manual: false },
     order: { label: 'Amazon order', sign: -1, manual: false },
     opening: { label: 'Opening stock', sign: 1, manual: false },
   };
 
   const CSV_COLUMNS = ['sku', 'title', 'asin', 'category', 'supplier', 'location', 'channel', 'cost', 'price', 'reorder', 'lead', 'warehouse', 'fba'];
+
+  // Numbers a seller would want to set. `dollar` is an example exchange rate.
+  const DEFAULTS = { cover: 45, safety: 7, fees: 30, dollar: 85 };
+  const settings = (db) => ({ ...DEFAULTS, ...db.settings });
 
   function find(db, sku) {
     const product = db.products.find((p) => p.sku === sku);
@@ -69,30 +74,48 @@
     return totals;
   }
 
-  /** Everything worked out from the raw numbers: status, days left, reorder size. */
-  function describe(product, sold30, now = Date.now()) {
+  /**
+   * Is a product speeding up or slowing down? Compares the last 30 days with
+   * the 30 before. The square root is a noise check: small random swings in
+   * daily sales should not look like a trend.
+   */
+  function trendOf(recent, before) {
+    const change = recent - before;
+    if (Math.abs(change) < 2 * Math.sqrt(recent + before) || Math.abs(change) < before * 0.3) return 'steady';
+    return change > 0 ? 'up' : 'down';
+  }
+
+  /** Everything worked out from the raw numbers: speed, status, reorder size. */
+  function describe(product, sold, rules = DEFAULTS, now = Date.now()) {
+    const { sold30, sold14 = 0, before30 = sold30 } = sold;
     const total = product.warehouse + product.fba;
-    const perDay = sold30 / 30;
+    const trend = trendOf(sold30, before30);
+    // When sales are changing, the last 14 days say more than the last 30.
+    const perDay = trend === 'steady' ? sold30 / 30 : sold14 / 14;
     const daysLeft = total <= 0 ? 0 : perDay > 0 ? Math.floor(total / perDay) : null;
     const isNew = now - product.created < 30 * DAY;
 
     let status = 'ok';
     if (total <= 0) status = 'out';
-    else if (total <= product.reorder) status = 'low';
+    else if (total <= product.reorder || total + product.inbound <= perDay * (product.lead + rules.safety)) status = 'low';
     else if (!isNew && (daysLeft === null || daysLeft > 180)) status = 'slow';
 
-    // Cover the supplier's delivery time plus 30 more days of sales.
+    // Cover the supplier's delivery time plus the days of stock you want after it.
     let suggest = 0;
     if (status === 'out' || status === 'low') {
-      suggest = Math.max(Math.ceil(perDay * (product.lead + 30)), product.reorder * 2) - total - product.inbound;
+      suggest = Math.ceil(Math.max(perDay * (product.lead + rules.cover), product.reorder + 1)) - total - product.inbound;
       suggest = Math.max(0, suggest);
     }
-    return { ...product, total, sold30, daysLeft, status, suggest, value: Math.max(0, total) * product.cost };
+    return { ...product, total, sold30, before30, perDay, trend, daysLeft, status, suggest, value: Math.max(0, total) * product.cost };
   }
 
   function list(db, now = Date.now()) {
-    const sold = soldBySku(db, 30, now);
-    return db.products.map((p) => describe(p, sold[p.sku] || 0, now));
+    const [d14, d30, d60] = [14, 30, 60].map((days) => soldBySku(db, days, now));
+    const rules = settings(db);
+    return db.products.map((p) => {
+      const sold30 = d30[p.sku] || 0;
+      return describe(p, { sold30, sold14: d14[p.sku] || 0, before30: (d60[p.sku] || 0) - sold30 }, rules, now);
+    });
   }
 
   /** Units sold on each of the last `days` local calendar days, oldest first. */
@@ -136,7 +159,7 @@
   function addProduct(db, input) {
     const values = clean(input);
     if (db.products.some((p) => p.sku === values.sku)) throw new Error(`${values.sku} already exists.`);
-    const product = { ...values, warehouse: 0, fba: 0, inbound: 0, amazonQty: null, listed: false, archived: false, created: Date.now() };
+    const product = { ...values, warehouse: 0, fba: 0, inbound: 0, volume: 0, ages: {}, amazonQty: null, listed: false, archived: false, created: Date.now() };
     db.products.push(product);
     return product;
   }
@@ -232,7 +255,7 @@
   }
 
   root.Inventory = {
-    MOVE_TYPES, CSV_COLUMNS, find, addMove, describe, list, salesByDay, soldBySku,
+    MOVE_TYPES, CSV_COLUMNS, DEFAULTS, settings, trendOf, find, addMove, describe, list, salesByDay, soldBySku,
     addProduct, updateProduct, mismatches, toCsv, parseCsv, importCsv,
   };
 })(globalThis);
