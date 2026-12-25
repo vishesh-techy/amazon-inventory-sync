@@ -7,7 +7,7 @@ I made it as part of my e-commerce research, to work out how a stock sync with t
 > **What's real and what's simulated**
 > - **Real:** the advice rules, the stock rules and the sync logic. Tokens, paged results, rate limits, retries.
 > - **Simulated:** Amazon. The app talks to a mock SP-API that lives in this repo, with made-up products and orders. It has never been connected to a live Amazon account.
-> - **AI-assisted:** the code was written with Claude.
+> - **AI-assisted:** the code was written with AI assistance.
 
 ![The advice page: reorder list, then stock to discount or remove](docs/advice.svg)
 <sub>The advice page, drawn from the demo data (shortened).</sub>
@@ -44,7 +44,7 @@ A few things I wanted it to get right:
 
 You can change the days of stock, safety days, fee percentage and exchange rate on the page.
 
-**About the fees:** the ageing fee uses Amazon's 2026 rates for the US store (starts at 181 days, jumps at 271), turned into rupees with an example rate. Amazon India has its own fees. The 30% for Amazon's other fees is an assumption too. Change both before using this on real stock. And it can't tell you how much extra a discount will sell. It only shows how fast the stock would need to move.
+**About the fees:** the ageing fee uses Amazon's 2026 rates for the US store (starts at 181 days, jumps at 271), turned into rupees with an example rate. Amazon India has its own fees. The 30% for Amazon's other fees is an assumption too. Change both before using this on real stock. Also it can't tell you how much extra a discount will sell, it only shows how fast the stock would need to move.
 
 ![Shelf map with stock levels](docs/preview.svg)
 <sub>The shelf map. Red is out of stock, yellow is low, grey-blue is a slow mover.</sub>
@@ -122,10 +122,10 @@ current format.
 
 ## Using a real Amazon account
 
-This is not included. You would need a Professional seller account, a registered
-private developer app and a small server of your own. The server is required
-because API secrets must never be placed in browser code. You would then replace
-the `send` function in `js/app.js` with calls to that server, and test carefully
+This isn't included. You'd need a Professional seller account, a registered
+private developer app and a small server of your own. You need the server
+because API secrets should never be put in browser code. After that you'd replace
+the `send` function in `js/app.js` with calls to that server, and test it properly
 before sending any quantities.
 
 ## Tests
@@ -140,7 +140,7 @@ node tests/run-tests.js
 
 ## Notes
 
-Products, suppliers, ASINs and orders are invented. This project is not
+Products, suppliers, ASINs and orders are all made up. This project is not
 affiliated with or endorsed by Amazon. MIT license.
 
 ---
